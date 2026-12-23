@@ -18,6 +18,7 @@
   .tag{color:var(--dim);margin:8px 0 22px;font-size:17px}
   .btn{display:block;width:100%;padding:15px 18px;margin:10px 0;border-radius:10px;border:1px solid #ffffff24;background:#15130f;color:#fff;font-family:inherit;font-size:19px;font-weight:700;line-height:1.3;text-align:left;cursor:pointer}
   .btn small{display:block;font-weight:400;font-size:14px;color:#cfc8bb;margin-top:3px}
+  .btn[hidden],.btn img[hidden]{display:none}#bLast:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:16px}#bLast img{height:96px;width:auto;max-width:34%;flex:none}
   .btn.go{background:#6f1626;border-color:#b93a52}.btn.go small{color:#f3ccd3}
   .btn:hover:not(:disabled){border-color:var(--acc)} .btn:disabled{opacity:.45;cursor:default}
   .btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -49,29 +50,30 @@
 <div id="menu"><div class="card">
   <h1>THRESHOLD</h1>
   <p class="tag">Your house, after dark</p>
-  <button class="btn go" id="bScan" disabled>Scan my house<small id="sScan">checking for a headset…</small></button>
-  <button class="btn" id="bLast" disabled>Use my last scan<small id="sLast">nothing saved yet</small></button>
+  <button class="btn go" id="bLast" hidden disabled><span>Play in my saved house<small id="sLast"></small></span><img id="pLast" alt="Floor plan of your saved house" hidden></button>
+  <button class="btn go" id="bScan" disabled><span id="tScan">Scan my house</span><small id="sScan">checking for a headset…</small></button>
   <button class="btn" id="bTry">Try it on this screen<small>mouse and keyboard, in a pretend flat</small></button>
   <div id="note" role="status"></div>
   <div class="row"><span>Darkness</span><div class="seg" id="segDark"><button data-v="0.86">Dim</button><button data-v="0.94">Dark</button><button data-v="0.96">Darker</button><button data-v="0.98">Pitch</button></div></div>
   <div class="how">
     <h2>Before you start</h2>
     <ul>
-      <li><b>There is no safety boundary in this game</b>, so you can walk between rooms. Clear the floor, open the doors you'll use, and stay away from the stairs.</li>
+      <li><b>There is no safety boundary in this game</b>, so you can walk between rooms. Clear the floor, open the doors you’ll use, and stay away from the stairs.</li>
       <li>Keep your real lights on in every room. The game makes the dark, and the headset gets lost without light.</li>
-      <li>If the Quest asks to use spatial data, allow it. That's how it sees your walls.</li>
+      <li>If the Quest asks to use spatial data, allow it. That’s how it sees your walls.</li>
     </ul>
     <h2>In the headset</h2>
     <ul>
       <li>Walk through every room once and look around. The floor plan on your left hand fills in as you go.</li>
-      <li><b>A</b> starts the night, and takes you back to scanning if you missed a room. <b>B</b> adds a doorway where you're standing, if two rooms came out as one.</li>
+      <li>Your scan is saved when the night starts. Next time, choose <b>Play in my saved house</b> and look around the room for a few seconds: it works out where you are.</li>
+      <li><b>A</b> starts the night, and takes you back to scanning if you missed a room. <b>B</b> adds a doorway where you’re standing, if two rooms came out as one.</li>
       <li><b>Trigger</b> turns the torch on and off. <b>Y</b> shows or hides the floor plan.</li>
     </ul>
     <h2>At night</h2>
     <ul>
-      <li>Every half a minute or so she comes for you. Looking at her won't help.</li>
-      <li>When she's here, her music box is playing in one of your rooms. Follow the sound: it plays faster as she gets closer. Only your torch can show the box.</li>
-      <li>Shut the lid and she's gone. Reach out and touch it, or point at it up close and squeeze <b>Grip</b>.</li>
+      <li>Every half a minute or so she comes for you. Looking at her won’t help.</li>
+      <li>When she’s here, her music box is playing in one of your rooms. Follow the sound: it plays faster as she gets closer. Only your torch can show the box.</li>
+      <li>Shut the lid and she’s gone. Reach out and touch it, or point at it up close and squeeze <b>Grip</b>.</li>
       <li>Your torch runs down, and the lights on its barrel show how much is left. Every room has a battery with a blinking green light. Take it the same way.</li>
     </ul>
   </div>
@@ -106,7 +108,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
    THRESHOLD - mixed reality horror for Meta Quest 3 / 3S
    This version: the whole house, a torch that runs down, one ghost, and the music box that gets rid of her.
    ===================================================================== */
-const VERSION = '2.1';
+const VERSION = '2.2';
 
 /* Numbers to play with */
 const TUNE = {
@@ -187,6 +189,7 @@ const map = {
   fl: new Uint8Array(GC),       // times the floor was seen
   th: new Float32Array(GC),     // height of the flat top there, if there is one: tables, beds, shelves
   tn: new Uint8Array(GC),       // times that top was seen
+  hx: new Float32Array(GC), hz: new Float32Array(GC), hn: new Uint8Array(GC),      // where in its cell the wall really is, to the centimetre
   wk: new Uint8Array(GC),       // you have stood here
   cut: new Uint8Array(GC),      // doorway drawn by hand (B button)
   room: new Int16Array(GC).fill(-1),   // room id, -1 none, -2 seen but never walked into
@@ -195,7 +198,7 @@ const map = {
   rooms: [], doors: [], nextId: 0, rev: 0, builtRev: -1, area: 0,
 };
 function mapReset() {
-  for (const k of ['lo', 'hi', 'tp', 'fl', 'th', 'tn', 'wk', 'cut', 'clear']) map[k].fill(0);
+  for (const k of ['lo', 'hi', 'tp', 'fl', 'th', 'tn', 'hx', 'hz', 'hn', 'wk', 'cut', 'clear']) map[k].fill(0);
   map.room.fill(-1); map.x0 = map.z0 = GN; map.x1 = map.z1 = -1;
   map.rooms = []; map.doors = []; map.nextId = 0; map.rev++; map.builtRev = -1; map.area = 0;
   vox.fill(0); fuse.f = null;
@@ -248,7 +251,7 @@ function fuseStep(budget) {
           const c = iz * GN + ix, wgt = z < 1.8 ? 4 : z < 2.8 ? 3 : z < 3.7 ? 2 : 1;     // near readings are sharp, far ones are not
           if (y > -.14 && y < .1) { if (fuse.sf[c] !== id) { fuse.sf[c] = id; if (map.fl[c] < 250) map.fl[c]++; touch(ix, iz); } }
           else if (y > LOW0 && y < LOW1) { if (fuse.sl[c] !== id) { fuse.sl[c] = id; bump(map.lo, c, wgt); touch(ix, iz); } if (y > .22 && z < 3 && j < h - 2 && i < w - 2) flatTop(f, i, j, x, y, zz, c); }
-          else if (y > HI0 && y < HI1) { if (fuse.sh[c] !== id) { fuse.sh[c] = id; bump(map.hi, c, wgt); touch(ix, iz); } }
+          else if (y > HI0 && y < HI1) { if (fuse.sh[c] !== id) { fuse.sh[c] = id; bump(map.hi, c, wgt); touch(ix, iz); } if (z < 3.6) { const m = map.hn[c] < 60 ? ++map.hn[c] : 60, k = 1 / m; map.hx[c] += (x - gc(ix) - map.hx[c]) * k; map.hz[c] += (zz - gc(iz) - map.hz[c]) * k; } }
           else if (y > TOP0 && y < TOP1) { if (fuse.su[c] !== id) { fuse.su[c] = id; bump(map.tp, c, wgt); } }
           if (y > -.2 && y < 3.0) {
             const vx = Math.floor(x / VOX) + 256, vz = Math.floor(zz / VOX) + 256, vy = Math.floor((y + .2) / VOX);
@@ -269,14 +272,14 @@ function fuseStep(budget) {
           const dx = C[0] * cx + C[4] * cy - C[8] * end, dy = C[1] * cx + C[5] * cy - C[9] * end, dz = C[2] * cx + C[6] * cy - C[10] * end;
           const L = Math.hypot(dx, dz); if (L < .4) continue;
           const n = Math.floor(L / CELL), sx = dx / n, sy = dy / n, sz = dz / n, stop = n - (z < 1.8 ? 1 : z < 3 ? 2 : 3);
-          let x = ox + sx * 3, y = oy + sy * 3, zz = oz + sz * 3;
+          let x = ox + sx * 3, y = oy + sy * 3, zz = oz + sz * 3, cb = -1;
           for (let s = 3; s < stop; s++, x += sx, y += sy, zz += sz) {
             if (y < LOW0 && sy < 0) break;
             if (y > TOP1 && sy > 0) break;
             const low = y > LOW0 && y < LOW1, high = y > HI0 && y < HI1, top = y > TOP0 && y < TOP1; if (!low && !high && !top) continue;
             const ix = gi(x), iz = gi(zz); if (!inGrid(ix, iz)) break;
             const c = iz * GN + ix;
-            if (low) { if (fuse.sl[c] < id) { fuse.sl[c] = id + 1; bump(map.lo, c, -1); touch(ix, iz); } }
+            if (low) { if (fuse.sl[c] < id) { fuse.sl[c] = id + 1; bump(map.lo, c, -1); touch(ix, iz); } if (sy < 0) { if (map.tn[c]) seenPast(c, x, y, zz, sx, sy, sz); if (cb !== c && cb >= 0 && map.tn[cb]) seenPast(cb, x, y, zz, sx, sy, sz); cb = c; } }
             else if (high) { if (fuse.sh[c] < id) { fuse.sh[c] = id + 1; bump(map.hi, c, -1); touch(ix, iz); } }
             else if (fuse.su[c] < id) { fuse.su[c] = id + 1; bump(map.tp, c, -1); }
           }
@@ -291,6 +294,8 @@ function fuseStep(budget) {
   return false;
 }
 
+// a tabletop you can see down past isn't there: its edge was smeared, or it's been moved
+function seenPast(c, x, y, z, sx, sy, sz) { const h = map.th[c]; if (y >= h || y - sy < h) return; const f = (h - y) / -sy; if (gi(z - sz * f) * GN + gi(x - sx * f) === c) map.tn[c] = map.tn[c] > 6 ? map.tn[c] - 6 : 0; }
 // is this bit of furniture a flat top? (the height stays the same while you move across it, both ways)
 function flatTop({ w, h, d, P, C }, i, j, x, y, z, c) {
   for (const [a, b] of [[2, 0], [0, 2]]) {
@@ -299,20 +304,22 @@ function flatTop({ w, h, d, P, C }, i, j, x, y, z, c) {
     if (run > .35 || Math.abs(Y - y) > .33 * run) return;
   }
   const n = map.tn[c], was = map.th[c];
-  if (!n || y > was + .08) { map.th[c] = y; map.tn[c] = 1; } else if (y > was - .08) { map.th[c] = was + (y - was) / Math.min(n + 1, 14); if (n < 250) map.tn[c]++; }
+  if (!n || y > was + .08) { map.th[c] = y; map.tn[c] = 1; } else if (y > was - .08) { map.th[c] = was + (y - was) / Math.min(n + 1, 14); if (n < 90) map.tn[c]++; }
 }
 // places a small thing could sit, room by room: on top of furniture you can reach, or on the floor near a wall
 function findSpots(rnd = Math.random) {
   const per = new Map(), x0 = Math.max(12, map.x0), x1 = Math.min(GN - 13, map.x1), z0 = Math.max(12, map.z0), z1 = Math.min(GN - 13, map.z1); if (x1 < x0) return [];
-  const put = (room, top, x, z, y) => { let l = per.get(room); if (!l) per.set(room, l = []); if (l.filter(s => s.top === top).length >= 10 || l.some(s => Math.hypot(s.x - x, s.z - z) < .36)) return; l.push({ room, top, x, z, y }); };
+  const put = (room, top, x, z, y, inn = 0) => { let l = per.get(room); if (!l) per.set(room, l = []); if (l.filter(s => s.top === top).length >= 10 || l.some(s => Math.hypot(s.x - x, s.z - z) < .36)) return; l.push({ room, top, x, z, y, inn }); };
+  const open = i => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const c = i + dz * GN + dx; if (map.lo[c] > SOLID || map.tn[c] >= 3) return false; } return true; };      // not half under the furniture beside it
   for (let k = 0; k < 14000; k++) {
     const ix = x0 + Math.floor(rnd() * (x1 - x0 + 1)), iz = z0 + Math.floor(rnd() * (z1 - z0 + 1)), i = iz * GN + ix, r = map.room[i]; if (r < 0 || map.hi[i] > SOLID) continue; const x = gc(ix), z = gc(iz);
     if (map.tn[i] >= 3 && map.lo[i] > 0) {
       const y = map.th[i]; let ok = 0, sum = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const c = i + dz * GN + dx; if (map.tn[c] >= 2 && Math.abs(map.th[c] - y) < .045 && map.hi[c] <= SOLID) { ok++; sum += map.th[c]; } } if (ok < 9) continue; let ring = 0; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) { const c = i + dz * GN + dx; if (map.tn[c] >= 2 && Math.abs(map.th[c] - y) < .05) ring++; } if (ring < 10) continue;      // not right on the edge
-      let near = false; for (let dz = -9; dz <= 9 && !near; dz++) for (let dx = -9; dx <= 9; dx++) { const c = i + dz * GN + dx; if (dx * dx + dz * dz <= 81 && map.room[c] === r && map.lo[c] <= SOLID && map.clear[c] >= .16) { near = true; break; } } if (near) put(r, true, x, z, sum / ok);
-    } else if (map.lo[i] <= SOLID && map.clear[i] > .12 && map.clear[i] < .5 && (map.fl[i] >= 2 || map.wk[i]) && !map.doors.some(d => Math.hypot(d.x - x, d.z - z) < .75)) put(r, false, x, z, 0);
+      let near = false; for (let dz = -9; dz <= 9 && !near; dz++) for (let dx = -9; dx <= 9; dx++) { const c = i + dz * GN + dx; if (dx * dx + dz * dz <= 81 && map.room[c] === r && map.lo[c] <= SOLID && map.clear[c] >= .16) { near = true; break; } } if (near) put(r, true, x, z, sum / ok, ring >= 15 ? 1 : 0);
+    } else if (map.lo[i] <= SOLID && map.clear[i] > .12 && map.clear[i] < .5 && (map.fl[i] >= 2 || map.wk[i]) && !map.doors.some(d => Math.hypot(d.x - x, d.z - z) < .75) && open(i)) put(r, false, x, z, 0);
   }
   for (const r of map.rooms) if (!per.has(r.id)) { let best = null; for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * GN + x; if (map.room[i] === r.id && map.wk[i] && (!best || map.clear[i] > best.c)) best = { c: map.clear[i], x, z }; } if (best) per.set(r.id, [{ room: r.id, top: false, x: gc(best.x), z: gc(best.z), y: 0 }]); }
+  for (const [r, l] of per) if (l.filter(s => s.inn).length >= 2) per.set(r, l.filter(s => !s.top || s.inn));       // well in from the edge of the table, if there's anywhere like that
   return [...per.values()].flat();
 }
 
@@ -552,13 +559,95 @@ function stampPlane(kind, poly) {                   // poly: [[x,y,z],...] in ho
   map.rev++;
 }
 
+/* ---- knowing the house again ----
+   The headset starts every session with no idea where in the house it is. So a few seconds of looking around make a
+   small map of their own, and this slides and turns it over the saved one until the walls, furniture and floor line up. */
+const PAD = 64, PN = GN + PAD * 2, know = { wide: null, fine: null, low: null, kind: null, cand: null, mask: null };
+const inPad = i => (((i / GN) | 0) + PAD) * PN + i % GN + PAD;
+function knowHouse() {                              // blurred pictures of the saved walls and furniture to compare against, made when it's loaded
+  if (know.wide) return; const wide = know.wide = new Uint8Array(PN * PN), fine = know.fine = new Uint8Array(PN * PN), low = know.low = new Uint8Array(PN * PN), kind = know.kind = new Int8Array(PN * PN), cand = [], sharp = know.sharp = new Uint8Array(PN * PN), draw = (P, p, ox, oz, R, w) => { for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const q = (dx - ox) * (dx - ox) + (dz - oz) * (dz - oz), v = 255 * Math.exp(-q / w) | 0, o = p + dz * PN + dx; if (P[o] < v) P[o] = v; } };
+  for (let z = map.z0; z <= map.z1; z++) for (let x = map.x0; x <= map.x1; x++) {
+    const i = z * GN + x, p = inPad(i); if (map.hi[i] > SOLID) { const ox = map.hx[i] / CELL, oz = map.hz[i] / CELL; kind[p] = -1; draw(wide, p, ox, oz, 6, 8.8); draw(fine, p, ox, oz, 4, 2.7); draw(sharp, p, ox, oz, 3, 1); }
+    else if (map.lo[i] > SOLID) { kind[p] = 2; draw(low, p, 0, 0, 4, 2.7); } else if (map.fl[i] >= 2 || map.wk[i] || map.lo[i] <= EMPTY) kind[p] = 1; if ((map.room[i] !== -1 || map.wk[i]) && !(x & 1) && !(z & 1)) cand.push(p);
+  }
+  know.cand = Int32Array.from(cand);
+}
+// L: the small map. (sx, sz): where you are in it. Returns where the house is, how good the match is, and how good the next best one was
+// hints: places to try first (the first one is where you already think it is). no: places you've been told are wrong
+function recognise(L, sx, sz, hints = [], no = []) {
+  knowHouse(); const { wide, fine, low, kind, cand } = know, W = [], F = [], U = []; if (!cand.length) return null;
+  for (let z = L.z0; z <= L.z1; z++) for (let x = L.x0; x <= L.x1; x++) { const i = z * GN + x, rx = (gc(x) - sx) / CELL, rz = (gc(z) - sz) / CELL, q = rx * rx + rz * rz; if (q > 3500) continue; if (L.hi[i] > SOLID) W.push(rx + L.hx[i] / CELL, rz + L.hz[i] / CELL); else if (L.lo[i] > SOLID) { if (q > 30) U.push(rx, rz); } else if (L.fl[i] >= 2 && q > 60) F.push(rx, rz); }
+  const nW = W.length / 2, nF = F.length / 2, nU = U.length / 2; if (nW < 30) return { ok: false, walls: nW };
+  const thin = (l, n) => { const k = Math.max(1, l.length / 2 / n), o = []; for (let i = 0; i < l.length / 2; i += k) { const j = Math.floor(i) * 2; o.push(l[j], l[j + 1]); } return Float32Array.from(o); };
+  const w1 = thin(W, 130), f1 = thin(F, 60), w2 = thin(W, 320), f2 = thin(F, 120), u2 = thin(U, 120), NY = 90, all = new Float32Array(NY * cand.length), oW = new Int32Array(w1.length / 2), oF = new Int32Array(f1.length / 2);
+  const good4 = [0, 1, .4, 0, -1], goodF = q => good4[q < 0 ? 4 : q];                                       // your floor lands on: nothing known, floor, furniture, or a wall
+  let max = -9; const wk = 1 / (255 * oW.length), fk = oF.length ? .35 / oF.length : 0;
+  for (let k = 0; k < NY; k++) {
+    const a = k / NY * 6.283185, c = Math.cos(a), s = Math.sin(a); for (let j = 0; j < oW.length; j++) oW[j] = Math.round(w1[j * 2] * s + w1[j * 2 + 1] * c) * PN + Math.round(w1[j * 2] * c - w1[j * 2 + 1] * s); for (let j = 0; j < oF.length; j++) oF[j] = Math.round(f1[j * 2] * s + f1[j * 2 + 1] * c) * PN + Math.round(f1[j * 2] * c - f1[j * 2 + 1] * s);
+    for (let n = 0; n < cand.length; n++) { const p = cand[n]; let v = 0, g = 0; for (let j = 0; j < oW.length; j++) v += wide[p + oW[j]]; for (let j = 0; j < oF.length; j++) { const q = kind[p + oF[j]]; g += q === 1 ? 1 : q === 2 ? .4 : q; } const q = v * wk + g * fk; all[k * cand.length + n] = q; if (q > max) max = q; }
+  }
+  // the best few places, then nudge each one until it fits as well as it can
+  const pick = []; let good = [], cut = max - .22; for (let i = 0; i < all.length; i++) if (all[i] > cut) good.push(i); while (good.length > 9000) { cut += .02; good = good.filter(i => all[i] > cut); } good.sort((a, b) => all[b] - all[a]);
+  for (const i of good) { const k = (i / cand.length) | 0, p = cand[i % cand.length], x = p % PN, z = (p / PN) | 0; if (pick.some(q => Math.abs(q.x - x) < 5 && Math.abs(q.z - z) < 5 && Math.min((q.k - k + NY) % NY, (k - q.k + NY) % NY) < 4)) continue; pick.push({ x, z, k, a: k / NY * 6.283185 }); if (pick.length >= 26) break; }
+  const cs = GH + PAD, spot = h => { const c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = sx - h.x, dz = sz - h.z; return { x: (dx * c - dz * s) / CELL + cs - .5, z: (dx * s + dz * c) / CELL + cs - .5, a: h.yaw }; }, turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); for (const h of hints) pick.push(spot(h)); const bad = no.map(spot);
+  const soft = (P, l, x, z, c, s) => { let v = 0; for (let j = 0; j < l.length; j += 2) { const X = x + l[j] * c - l[j + 1] * s, Z = z + l[j] * s + l[j + 1] * c, ix = Math.floor(X), iz = Math.floor(Z), u = X - ix, t = Z - iz, p = iz * PN + ix; v += (P[p] * (1 - u) + P[p + 1] * u) * (1 - t) + (P[p + PN] * (1 - u) + P[p + PN + 1] * u) * t; } return v / (127.5 * l.length); };
+  const fit = (x, z, a) => { const c = Math.cos(a), s = Math.sin(a); let g = 0; for (let j = 0; j < f2.length; j += 2) g += goodF(kind[Math.round(z + f2[j] * s + f2[j + 1] * c) * PN + Math.round(x + f2[j] * c - f2[j + 1] * s)]); return soft(fine, w2, x, z, c, s) + (f2.length ? .35 * g / (f2.length / 2) : 0) + (u2.length > 30 ? .15 * soft(low, u2, x, z, c, s) : 0); };
+  for (const q of pick) { q.s = fit(q.x, q.z, q.a); for (const [d, r] of [[1, .05], [.5, .025], [.25, .012], [.12, .006], [.06, .003]]) for (let go = 0; go < 14; go++) { let b = q.s, bx = q.x, bz = q.z, ba = q.a; for (const [ux, uz, ua] of [[d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, r], [0, 0, -r], [d, d, 0], [-d, -d, 0], [d, -d, 0], [-d, d, 0]]) { const v = fit(q.x + ux, q.z + uz, q.a + ua); if (v > b + 1e-6) { b = v; bx = q.x + ux; bz = q.z + uz; ba = q.a + ua; } } if (b === q.s) break; q.s = b; q.x = bx; q.z = bz; q.a = ba; } }
+  pick.sort((a, b) => b.s - a.s); const top = []; for (const q of pick) if (!bad.some(t => Math.hypot(t.x - q.x, t.z - q.z) < 8 && turn(t.a, q.a) < .3) && !top.some(t => Math.hypot(t.x - q.x, t.z - q.z) < 3.2 && turn(t.a, q.a) < .14)) { top.push(q); if (top.length >= 6) break; }
+  // look at the best few both ways round: things you see that the house hasn't got, and things it has that you can see straight through
+  const mask = know.mask || (know.mask = new Uint8Array(GC)); mask.fill(0); for (let z = L.z0; z <= L.z1; z++) for (let x = L.x0; x <= L.x1; x++) { const i = z * GN + x, b = L.hi[i] > SOLID ? 3 : L.lo[i] > SOLID ? 2 : 0; if (b) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) mask[i + dz * GN + dx] |= b; }
+  for (const q of top) {
+    const c = Math.cos(q.a), s = Math.sin(q.a), at = (l, j) => Math.round(q.z + l[j] * s + l[j + 1] * c) * PN + Math.round(q.x + l[j] * c - l[j + 1] * s); let hit = 0, odd = 0, ok = 0, thru = 0, lh = 0, lo = 0, lk = 0, lt = 0;
+    for (let j = 0; j < W.length; j += 2) { const p = at(W, j); if (fine[p] > 80) hit++; else if (kind[p] > 0 && wide[p] < 90) odd++; }
+    for (let j = 0; j < U.length; j += 2) { const p = at(U, j); if (low[p] > 80 || fine[p] > 80) lh++; else if (kind[p] === 1) lo++; }
+    const R = 50, x0 = Math.max(PAD, Math.floor(q.x - R)), x1 = Math.min(PN - PAD - 1, Math.ceil(q.x + R)), z0 = Math.max(PAD, Math.floor(q.z - R)), z1 = Math.min(PN - PAD - 1, Math.ceil(q.z + R));
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const w = kind[z * PN + x]; if (w !== -1 && w !== 2) continue; const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz > R * R) continue; const ix = Math.round(sx / CELL + GH - .5 + dx * c + dz * s), iz = Math.round(sz / CELL + GH - .5 - dx * s + dz * c); if (!inGrid(ix, iz)) continue; const i = iz * GN + ix; if (w === -1) { if (mask[i] & 1) ok++; else if (L.hi[i] <= -3) thru++; } else if (mask[i] & 2) lk++; else if (L.lo[i] <= -3 || L.fl[i] >= 3) lt++; }
+    q.hit = hit / nW; q.odd = odd / nW; q.thru = thru / Math.max(1, ok + thru); q.lh = nU > 15 ? lh / nU : .5; q.lo = nU > 15 ? lo / nU : .25; q.lt = lk + lt > 15 ? lt / (lk + lt) : .25;
+    q.q = q.hit - .8 * q.odd - .8 * q.thru + .2 * q.s + .3 * (q.lh - q.lo) - .3 * q.lt;
+  }
+  if (!top.length) return { ok: false, walls: nW }; const own = hints.length && spot(hints[0]), mine = own && top.find(q => Math.hypot(own.x - q.x, own.z - q.z) < 5 && turn(own.a, q.a) < .12);
+  top.sort((a, b) => b.q - a.q); const b = top[0], c = Math.cos(b.a), s = Math.sin(b.a), hx = (b.x - cs + .5) * CELL, hz = (b.z - cs + .5) * CELL; let slip = -9;                    // how well would it fit a hand's breadth or two along? In a bare corridor, just as well
+  for (let k = 0; k < 8; k++) for (const r of [3, 5]) slip = Math.max(slip, fit(b.x + Math.cos(k * .7854) * r, b.z + Math.sin(k * .7854) * r, b.a)); for (const r of [-.1, .1]) slip = Math.max(slip, fit(b.x, b.z, b.a + r));
+  return { x: sx - (hx * c + hz * s), z: sz - (-hx * s + hz * c), yaw: Math.atan2(s, c), hx, hz, q: b.q, gap: b.q - (top[1] ? top[1].q : 0), slip: slip / Math.max(.01, b.s), s: b.s, hit: b.hit, odd: b.odd, thru: b.thru, lh: b.lh, lo: b.lo, lt: b.lt, walls: nW, own: mine ? mine.q : -1, top: know.debug ? top.map(q => ({ ...q, hx: (q.x - cs + .5) * CELL, hz: (q.z - cs + .5) * CELL })) : undefined };
+}
+// 2: that's it. 1: probably, but better ask. 0: keep looking. Chosen from ten thousand simulated looks: an unchanged home scores
+// 1.45 or more nearly every time, somebody else's never got past 1.40, and plain square rooms are told apart by the gap to the next best place
+function sureOf(r, frames) {
+  if (!r || r.q === undefined) return 0; if (r.q >= 1.38 && r.gap >= .13 && r.slip <= .965 && frames >= 18 && r.walls >= 140) return 2;
+  if (r.q >= .9 && r.gap >= .4 && r.gap < r.q - .001 && r.slip <= .9 && frames >= 26 && r.walls >= 160) return 2;      // it doesn't all fit (doors open into rooms you never scanned, say), but nowhere else comes close
+  return r.q >= 1.05 && r.gap >= .15 && r.slip <= .96 && frames >= 38 ? 1 : 0;
+}
+// once it's found: use everything seen since to line it up more exactly. A tiny error in the angle is a big one at the other end of the house
+function settle(L, at) {
+  knowHouse(); let pic = know.fine; const W = []; for (let z = L.z0; z <= L.z1; z++) for (let x = L.x0; x <= L.x1; x++) { const i = z * GN + x; if (L.hi[i] > SOLID) W.push(gc(x) + L.hx[i], gc(z) + L.hz[i]); } const n = W.length / 2; if (n < 60) return null;
+  const k = Math.max(1, n / 700), P = []; for (let i = 0; i < n; i += k) { const j = Math.floor(i) * 2; P.push(W[j], W[j + 1]); } let mx = 0, mz = 0; for (let j = 0; j < P.length; j += 2) { mx += P[j]; mz += P[j + 1]; } mx /= P.length / 2; mz /= P.length / 2;       // turn about the middle of what you've seen
+  const cs = GH + PAD - .5, c0 = Math.cos(at.yaw), s0 = Math.sin(at.yaw), hx = (mx - at.x) * c0 - (mz - at.z) * s0, hz = (mx - at.x) * s0 + (mz - at.z) * c0;
+  const fit = (x, z, a) => { const c = Math.cos(a), s = Math.sin(a); let v = 0; for (let j = 0; j < P.length; j += 2) { const px = P[j] - mx, pz = P[j + 1] - mz, X = (x + px * c - pz * s) / CELL + cs, Z = (z + px * s + pz * c) / CELL + cs, ix = Math.floor(X), iz = Math.floor(Z); if (ix < 0 || iz < 0 || ix >= PN - 1 || iz >= PN - 1) continue; const u = X - ix, t = Z - iz, p = iz * PN + ix; v += (pic[p] * (1 - u) + pic[p + 1] * u) * (1 - t) + (pic[p + PN] * (1 - u) + pic[p + PN + 1] * u) * t; } return v / (127.5 * P.length); };
+  let b = { x: hx, z: hz, a: at.yaw }, s0fine = 0; b.s = fit(b.x, b.z, b.a); const s1 = b.s;
+  for (const [d, r, last] of [[.08, .02], [.04, .01], [.02, .005], [.01, .0025], [.02, .005, 1], [.01, .002, 1], [.005, .001, 1], [.002, .0004, 1]]) for (let go = 0; go < 12; go++) { if (last && pic !== know.sharp) { s0fine = b.s; pic = know.sharp; b.s = fit(b.x, b.z, b.a); } let t = b; for (const [ux, uz, ua] of [[d, 0, 0], [-d, 0, 0], [0, d, 0], [0, -d, 0], [0, 0, r], [0, 0, -r], [d, d, 0], [-d, -d, 0], [d, -d, 0], [-d, d, 0]]) { const q = { x: b.x + ux, z: b.z + uz, a: b.a + ua }; q.s = fit(q.x, q.z, q.a); if (q.s > t.s + 1e-6) t = q; } if (t === b) break; b = t; }
+  const c = Math.cos(b.a), s = Math.sin(b.a); return { x: mx - (b.x * c + b.z * s), z: mz - (-b.x * s + b.z * c), yaw: Math.atan2(s, c), s: s0fine, was: s1, walls: n };
+}
+
+// of the walls in one picture, how many stand where the saved ones do? (-1: hardly any wall in it.) C: where the headset was, at: where the house is
+function glance({ w, h, d, P }, C, at) {
+  knowHouse(); const { wide } = know, c = Math.cos(at.yaw), s = Math.sin(at.yaw), cs = GH + PAD; let n = 0, ok = 0;
+  for (let j = 1; j < h; j += 3) for (let i = 1; i < w; i += 3) {
+    const z = d[j * w + i]; if (z < .5 || z > 3.6) continue; const cx = z * ((i + .5) / w * 2 - 1 + P[8]) / P[0], cy = z * ((j + .5) / h * 2 - 1 + P[9]) / P[5], y = C[1] * cx + C[5] * cy - C[9] * z + C[13]; if (y < HI0 || y > HI1) continue;
+    const x = C[0] * cx + C[4] * cy - C[8] * z + C[12] - at.x, q = C[2] * cx + C[6] * cy - C[10] * z + C[14] - at.z, X = Math.floor((x * c - q * s) / CELL) + cs, Z = Math.floor((x * s + q * c) / CELL) + cs; n++; if (X >= 0 && Z >= 0 && X < PN && Z < PN && wide[Z * PN + X] > 90) ok++;
+  }
+  return n < 40 ? -1 : ok / n;
+}
+
 /* ---- save format: run-length packed layers ---- */
 function packMap() {
+  know.wide = null;                                      // what's saved is what to compare with from now on
   const w = map.x1 - map.x0 + 1, h = map.z1 - map.z0 + 1; if (w <= 0) return null;
   const pack = get => { const out = []; let last = null, n = 0; for (let z = map.z0; z <= map.z1; z++) for (let x = map.x0; x <= map.x1; x++) { const v = get(z * GN + x); if (v === last && n < 9999) n++; else { if (last !== null) out.push(last, n); last = v; n = 1; } } out.push(last, n); return out.join(','); };
   const q = v => v > SOLID ? 1 : v <= EMPTY ? 2 : 0;
-  return { x0: map.x0, z0: map.z0, w, h, a: pack(i => q(map.lo[i]) + q(map.hi[i]) * 3 + (map.fl[i] >= 2 ? 9 : 0) + (map.wk[i] ? 18 : 0) + (map.cut[i] ? 36 : 0) + (map.tp[i] > SOLID ? 72 : 0)), t: pack(i => map.tn[i] >= 3 ? Math.round(map.th[i] / .03) : 0) };
+  return { x0: map.x0, z0: map.z0, w, h, a: pack(i => q(map.lo[i]) + q(map.hi[i]) * 3 + (map.fl[i] >= 2 ? 9 : 0) + (map.wk[i] ? 18 : 0) + (map.cut[i] ? 36 : 0) + (map.tp[i] > SOLID ? 72 : 0)), t: pack(i => map.tn[i] >= 3 ? Math.round(map.th[i] / .03) : 0), e: exact() };
 }
+// where in its cell each bit of wall is, to the nearest centimetre: 9 x 9 places, one character
+function exact() { let o = ''; const q = v => Math.max(0, Math.min(8, Math.round(v * 100) + 4)); for (let z = map.z0; z <= map.z1; z++) for (let x = map.x0; x <= map.x1; x++) { const i = z * GN + x; if (map.hi[i] > SOLID) o += String.fromCharCode(40 + q(map.hx[i]) * 9 + q(map.hz[i])); } return o.replace(/\\/g, '~'); }
 function unpackMap(s) {
   mapReset(); const v = s.a.split(',').map(Number); let k = 0; const val = [0, 12, -8];
   for (let r = 0; r < v.length; r += 2) for (let n = v[r + 1], c = v[r]; n > 0; n--, k++) {
@@ -566,17 +655,54 @@ function unpackMap(s) {
     map.lo[i] = val[c % 3]; map.hi[i] = val[((c / 3) | 0) % 3]; map.fl[i] = c % 18 >= 9 ? 5 : 0; map.wk[i] = c % 36 >= 18 ? 1 : 0; map.cut[i] = c % 72 >= 36 ? 1 : 0; map.tp[i] = c >= 72 ? 12 : 0;
   }
   if (s.t) { const t = s.t.split(',').map(Number); let n = 0; for (let r = 0; r < t.length; r += 2) for (let m = t[r + 1]; m > 0; m--, n++) if (t[r]) { const i = (s.z0 + ((n / s.w) | 0)) * GN + s.x0 + n % s.w; map.th[i] = t[r] * .03; map.tn[i] = 4; } }
-  map.x0 = s.x0; map.z0 = s.z0; map.x1 = s.x0 + s.w - 1; map.z1 = s.z0 + s.h - 1; map.rev++;
+  if (s.e) { let n = 0; for (let z = 0; z < s.h; z++) for (let x = 0; x < s.w; x++) { const i = (s.z0 + z) * GN + s.x0 + x; if (map.hi[i] > SOLID && n < s.e.length) { const c = (s.e[n] === '~' ? 92 : s.e.charCodeAt(n)) - 40; n++; map.hx[i] = (((c / 9) | 0) - 4) / 100; map.hz[i] = (c % 9 - 4) / 100; map.hn[i] = 20; } } }
+  map.x0 = s.x0; map.z0 = s.z0; map.x1 = s.x0 + s.w - 1; map.z1 = s.z0 + s.h - 1; map.rev++; know.wide = null;
 }
 
-return { map, CELL, GN, SOLID, gi, gc, inGrid, mapReset, markWalked, fuse, fuseBegin, fuseStep, buildRooms, roomAt, cutHere, wallBetween, route, routeFrom, routeCost, routeAhead, pickSpawn, findSpots, soundVia, stampPlane, packMap, unpackMap };
+return { map, CELL, GN, SOLID, gi, gc, inGrid, mapReset, markWalked, fuse, fuseBegin, fuseStep, buildRooms, roomAt, cutHere, wallBetween, route, routeFrom, routeCost, routeAhead, pickSpawn, findSpots, soundVia, stampPlane, packMap, unpackMap, recognise, sureOf, settle, glance };
 }
 
 /* ================= map worker =================
    The scanning maths runs on its own thread so the view never stutters. If a browser won't
    start the worker, the same code runs here instead. */
 const { map, CELL, SOLID, gi, gc, GN, markWalked, roomAt, wallBetween, routeFrom, routeCost, routeAhead, pickSpawn, soundVia, inGrid, mapReset, cutHere, buildRooms, route } = HouseMap();
-function mapJob(M, send) {
+function mapJob(M, send, Fresh) {
+  /* a saved house: L is a second, small map of what you've seen this time, measured from where the headset started */
+  let L = null, base = null, tick = 0; const look = { on: false }, clear = () => Object.assign(look, { at: 0, set: 0, n: 0, hints: [], no: [], was: null, run: 0, got: null, level: 0, off: 0, calm: 0, goes: 0, add: false, news: false, fit: 1, bad: 0, re: false, quiet: 0, tries: 0 }); clear();
+  const walls = () => { const l = []; for (let z = M.map.z0; z <= M.map.z1; z++) for (let x = M.map.x0; x <= M.map.x1; x++) if (M.map.hi[z * M.GN + x] > M.SOLID) l.push(z * M.GN + x); return l; };
+  const same = () => { if (!base || !base.length) return 1; let n = 0; for (const i of base) { let ok = false; for (let dz = -2; dz <= 2 && !ok; dz++) for (let dx = -2; dx <= 2; dx++) if (M.map.hi[i + dz * M.GN + dx] > M.SOLID) { ok = true; break; } if (ok) n++; } return n / base.length; };      // how many of its walls are still where they were
+  const near = (a, b, x, z, d, t) => { const p = [a, b].map(r => { const c = Math.cos(r.yaw), s = Math.sin(r.yaw), dx = x - r.x, dz = z - r.z; return [dx * c - dz * s, dx * s + dz * c]; }); return Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]) < d && Math.abs(Math.atan2(Math.sin(a.yaw - b.yaw), Math.cos(a.yaw - b.yaw))) < t; };
+  const at = r => ({ x: r.x, z: r.z, yaw: r.yaw });
+  // where are you? (x, z) is where you are in L
+  function place(x, z) {
+    if (tick - look.at < 450 || L.fuse.frames < 14) return; look.hx = (map.x0 + map.x1 + 1 - GN) / 2 * M.CELL; look.hz = (map.z0 + map.z1 + 1 - GN) / 2 * M.CELL; const r = M.recognise(L.map, x, z, look.got ? [look.got] : look.hints, look.no), w = look.was; look.at = tick; look.was = r; if (!r || r.q === undefined) { look.run = 0; return; }
+    const n = L.fuse.frames, lv = M.sureOf(r, n), agree = !!w && w.q !== undefined && near(r, w, x, z, .22, .07), sure = lv === 2 && agree && M.sureOf(w, n) === 2; look.run = !lv ? 0 : agree ? look.run + 1 : 1;
+    if (!look.got) {                                   // twice running and certain, or three times running and fairly sure
+      if (sure || look.run >= 3) { look.got = at(r); look.calm = look.goes = 0; look.level = sure ? 2 : 1; post({ t: 'placed', level: look.level, q: r.q, ...look.got }); refine(); } else post({ t: 'looking', q: r.q, gap: r.gap, slip: r.slip, walls: r.walls, n, lv, agree });
+      if (n > 190 && !look.got) { L.mapReset(); L.fuse.frames = 0; look.was = null; look.run = 0; }      // nothing after all this time: start the look afresh, in case tracking slipped
+    } else if (near(r, look.got, x, z, .4, .12)) { look.off = 0; if (sure && look.level < 2) { look.level = 2; post({ t: 'placed', level: 2, q: r.q, ...look.got }); } refine(); }
+    else if (r.q - r.own > .12 && look.level < 3) {    // the more you see, the less it fits: somewhere else is better
+      if (sure) { look.got = at(r); look.calm = look.goes = 0; look.level = 2; look.off = 0; post({ t: 'placed', level: 2, moved: true, q: r.q, ...look.got }); } else if (++look.off >= 3) { look.got = null; look.level = look.off = look.run = 0; post({ t: 'unplaced' }); }
+    }
+  }
+  function refine() { look.goes++; const q = M.settle(L.map, look.got), g = look.got; if (!q || q.s < .6 || !near(q, g, q.x, q.z, .5, .09)) return; const far = [[-4, -4], [4, 4], [4, -4], [-4, 4]].reduce((m, [a, b]) => { const f = r => { const c = Math.cos(r.yaw), s = Math.sin(r.yaw), X = look.hx + a, Z = look.hz + b; return [X * c + Z * s + r.x, -X * s + Z * c + r.z]; }, u = f(q), v = f(g); return Math.max(m, Math.hypot(u[0] - v[0], u[1] - v[1])); }, 0); look.calm = far < .035 ? look.calm + 1 : far > .07 ? 0 : look.calm; look.got = at(q); post({ t: 'settled', s: q.s, ...look.got }); }      // calm: how many times running it has hardly moved, even a few metres away
+  // the headset can lose its place (a dark room, or you took it off for a minute) and come back with a different idea of where it is.
+  // When what you see stops fitting for a few seconds, look for the house again from scratch
+  function watch(f, H) {
+    if (look.re) return again(H[12], H[14]); const v = M.glance(f, H, look.got); if (v < 0) return; look.fit += (v - look.fit) * .15; look.bad = look.fit < .5 ? look.bad + 1 : 0;
+    if (look.bad > 18 && tick > look.quiet) { look.re = true; look.was = null; L.mapReset(); L.fuse.frames = 0; }
+  }
+  function again(x, z) {
+    if (tick - look.at < 450 || L.fuse.frames < 14) return; look.at = tick; const n = L.fuse.frames, r = M.recognise(L.map, x, z, [look.got]), w = look.was; look.was = r; if (r && r.q !== undefined) {
+      if (near(r, look.got, x, z, .4, .12) && r.q > 1) return stay(8);                // it is where we thought: only something in the way
+      if (w && w.q !== undefined && near(r, w, x, z, .22, .07) && M.sureOf(r, n) === 2 && M.sureOf(w, n) === 2 && r.q - r.own > .12) { look.got = at(r); look.calm = look.goes = 0; look.tries = 0; stay(0); post({ t: 'placed', level: 2, again: true, q: r.q, ...look.got }); refine(); return; }
+    }
+    if (n > 60) stay(20 * 2 ** Math.min(3, look.tries++));                            // nowhere in the house: a room that was never scanned, perhaps. Carry on as we were
+  }
+  function stay(secs) { look.re = false; look.was = null; look.bad = 0; look.fit = 1; look.quiet = tick + secs * 1000; }
+  // The saved scan was made with care and a night spent running about is not, so the big map only changes while you're adding rooms,
+  // and then only where you're looking at something it hasn't got. held: not while the house may still be moving into place
+  const held = () => look.calm < 4 && look.goes < 9, fresh = f => { const v = M.glance(f, f.H, look.got); if (v >= 0) look.news = v < .85; return look.news; };
   let ep = 0; const post = (m, tr) => { m.ep = ep; send(m, tr); };        // ep: which scan this belongs to
   const { map, GN, fuse } = M; let last = 0, sentRev = -1, hist = null, calls = 0;
   const now = () => performance.now();
@@ -590,7 +716,7 @@ function mapJob(M, send) {
     post(out, tr);
   }
   return m => {
-    if (m.t === 'frame') {
+    if (m.t === 'frame') { tick = m.now;
       const f = m.f; let floor = null;
       if (m.calib) {                                   // find the real floor height: the lowest big flat thing in view
         const N = 200, bw = 2 * m.span / N, { w, h, d, P, C } = f; hist = hist || new Float32Array(N);
@@ -606,15 +732,24 @@ function mapJob(M, send) {
         }
         post({ t: 'done', floor, ms: 0 }); return;
       }
-      M.fuseBegin(f); M.fuseStep(1e9);
-      const dots = fuse.dots.length ? new Float32Array(fuse.dots) : null; fuse.dots.length = 0;
-      post({ t: 'done', dots, ms: fuse.ms }, dots ? [dots.buffer] : []); build();
-    } else if (m.t === 'walk') { for (let i = 0; i < m.p.length; i += 2) M.markWalked(m.p[i], m.p[i + 1]); build(); }
+      if (m.look && !look.on) { post({ t: 'done', floor: null, ms: 0 }); return; }
+      if (m.look || (f.H && look.got)) {               // what you see goes into the small map, and at night into the big one too
+        const H = f.H || f.C; L.markWalked(H[12], H[14]); L.fuseBegin({ ...f, C: H, skip: f.skipH || f.skip }); L.fuseStep(1e9);
+        if (!m.look) { L.fuse.dots.length = 0; look.add = !!m.add; if (!m.add) watch(f, H); else if (look.re) stay(0); if (!look.re && tick - look.set > 1500) { look.set = tick; refine(); } if (++look.n % 65 === 0) { const h = L.map.hi, k = L.map.hn; for (let i = 0; i < h.length; i++) { h[i] = h[i] / 2 | 0; k[i] >>= 1; } } }       // old sights fade, so drift can't build up
+      }
+      const on = m.look ? L : M; if (!m.look && (!look.got || (m.add && !held() && fresh(f)))) { M.fuseBegin(f); M.fuseStep(1e9); }
+      const dots = on.fuse.dots.length ? new Float32Array(on.fuse.dots) : null; on.fuse.dots.length = 0;
+      post({ t: 'done', dots, ms: on.fuse.ms }, dots ? [dots.buffer] : []); if (m.look) place(f.C[12], f.C[14]); else build();
+    } else if (m.t === 'walk') { if (look.got && (!look.add || held())) return; for (let i = 0; i < m.p.length; i += 2) M.markWalked(m.p[i], m.p[i + 1]); build(); }
     else if (m.t === 'cut') { M.cutHere(m.x, m.z); build(true); }
-    else if (m.t === 'reset') { ep = m.ep; M.mapReset(); hist = null; calls = 0; sentRev = -1; }
-    else if (m.t === 'load') { ep = m.ep; M.unpackMap(m.s); build(true); }
+    else if (m.t === 'reset') { ep = m.ep; M.mapReset(); hist = null; calls = 0; sentRev = -1; base = null; look.on = false; clear(); }
+    else if (m.t === 'load') { ep = m.ep; M.unpackMap(m.s); build(true); base = walls(); }
+    else if (m.t === 'look') { look.on = m.on; if (m.on) { L = L || Fresh(); L.mapReset(); L.fuse.frames = 0; L.fuse.dots.length = 0; clear(); hist = null; calls = 0; } }
+    else if (m.t === 'hint') look.hints = [at(m), ...look.hints].slice(0, 3);
+    else if (m.t === 'yes') look.level = 3;             // you've said it's right
+    else if (m.t === 'no') { if (look.got) look.no.push(look.got); look.got = look.was = null; look.level = look.run = look.off = 0; }
     else if (m.t === 'planes') { for (const [k, p] of m.list) M.stampPlane(k, p); build(true); }
-    else if (m.t === 'pack') post({ t: 'packed', s: M.packMap() });
+    else if (m.t === 'pack') { build(true); const k = same(); if (m.fresh) base = walls(); post({ t: 'packed', s: M.packMap(), same: k, rooms: map.rooms.length, area: map.area }); }
     else if (m.t === 'spots') { build(true); post({ t: 'spots', list: M.findSpots() }); }
     else if (m.t === 'build') build(true);
   };
@@ -622,24 +757,25 @@ function mapJob(M, send) {
 const job = { busy: false, ep: 0, on: {}, send: null, kind: '', ms: 0, buildMs: 0, frames: 0 };
 function onJob(m) {
   if (m.ep !== job.ep) return;                          // left over from an earlier scan
-  if (m.t === 'done') { job.busy = false; job.ms = m.ms; if (m.dots) addDots(m.dots); if (m.floor !== null && m.floor !== undefined) fixFloor(m.floor); }
+  if (m.t === 'done') { job.busy = false; job.ms = m.ms; if (m.dots && phase !== 'check') addDots(m.dots); if (m.floor !== null && m.floor !== undefined) fixFloor(m.floor); }
   else if (m.t === 'map') {
     job.buildMs = m.ms; job.frames = m.frames;
     for (const k of ['lo', 'hi', 'fl', 'wk', 'cut', 'room', 'clear']) for (let z = 0; z < m.h; z++) map[k].set(m[k].subarray(z * m.w, (z + 1) * m.w), (m.z0 + z) * GN + m.x0);
     map.x0 = m.x0; map.z0 = m.z0; map.x1 = m.x0 + m.w - 1; map.z1 = m.z0 + m.h - 1; map.rooms = m.rooms; map.doors = m.doors; map.area = m.area; map.rev++;
     planDirty = true; onMap();
   } else if (m.t === 'spots') onSpots(m.list);
-  else if (m.t === 'packed' && job.on.packed) { job.on.packed(m.s); job.on.packed = null; }
+  else if (m.t === 'packed' && job.on.packed) { const f = job.on.packed; job.on.packed = null; f(m); }
+  else if (m.t === 'placed' || m.t === 'unplaced' || m.t === 'settled' || m.t === 'looking') onPlaced(m);
 }
 (() => {
   try {
-    const src = `const HouseMap=${HouseMap.toString()};const mapJob=${mapJob.toString()};const h=mapJob(HouseMap(),(m,t)=>postMessage(m,t||[]));onmessage=e=>h(e.data);`;
+    const src = `const HouseMap=${HouseMap.toString()};const mapJob=${mapJob.toString()};const h=mapJob(HouseMap(),(m,t)=>postMessage(m,t||[]),HouseMap);onmessage=e=>h(e.data);`;
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     w.onmessage = e => { try { onJob(e.data); } catch (x) { reportError(x); } };
     w.onerror = e => { reportError('map worker: ' + e.message); job.busy = false; };
     job.send = (m, tr) => w.postMessage(m, tr || []); job.kind = 'worker';
   } catch (e) {
-    const h = mapJob(HouseMap(), m => setTimeout(() => onJob(m), 0)); job.send = m => h(m); job.kind = 'main thread';
+    const h = mapJob(HouseMap(), m => setTimeout(() => onJob(m), 0), HouseMap); job.send = m => h(m); job.kind = 'main thread';
   }
 })();
 function resetMap() { mapReset(); job.send({ t: 'reset', ep: ++job.ep }); job.busy = false; job.frames = 0; }
@@ -766,7 +902,7 @@ async function startXR(useSaved) {
   xr.base = await session.requestReferenceSpace('unbounded').catch(() => null); xr.boundless = !!xr.base;
   if (!xr.base) xr.base = xr.floor;
   session.addEventListener('end', endXR);
-  session.addEventListener('visibilitychange', () => { quiet(session.visibilityState === 'hidden'); if (session.visibilityState !== 'visible') xr.breaks.push(xr.start ? Math.hypot(me.w.x - xr.start.x, me.w.z - xr.start.z) : 0); });   // the Quest pauses the page when its boundary appears
+  session.addEventListener('visibilitychange', () => { quiet(session.visibilityState === 'hidden'); if (session.visibilityState === 'hidden') keepUp(); if (session.visibilityState !== 'visible') xr.breaks.push(xr.start ? Math.hypot(me.w.x - xr.start.x, me.w.z - xr.start.z) : 0); });   // the Quest pauses the page when its boundary appears
   if (xr.base.addEventListener) xr.base.addEventListener('reset', () => { xr.jumps++; });
   renderer.xr.setReferenceSpaceType(xr.boundless ? 'unbounded' : 'local-floor'); renderer.xr.setFoveation(.6);
   mode = 'xr'; phase = 'wait'; $('menu').style.display = 'none';
@@ -774,7 +910,7 @@ async function startXR(useSaved) {
   xr.next = useSaved ? 'find' : 'scan'; renderer.xr.setReferenceSpace(xr.base);      // always this one: every unbounded space has its own starting point
   await renderer.xr.setSession(session);
 }
-function endXR() { const r = report(); teardown(); xr.session = null; renderer.xr.setReferenceSpace(null); mode = 'menu'; $('menu').style.display = 'flex'; $('repTxt').textContent = r; $('report').style.display = 'block'; store.set('threshold2_report', r); refreshMenu(); }
+function endXR() { keepUp(); const r = report(); teardown(); xr.session = null; renderer.xr.setReferenceSpace(null); mode = 'menu'; $('menu').style.display = 'flex'; $('repTxt').textContent = r; $('report').style.display = 'block'; store.set('threshold2_report', r); refreshMenu(); }
 
 function setFloor(y) { xr.floorY = y; renderer.xr.setReferenceSpace(xr.base.getOffsetReferenceSpace(new XRRigidTransform({ x: 0, y, z: 0 }))); }
 // the depth sensor's own idea of where the floor is, used to correct the headset's
@@ -808,6 +944,7 @@ const anchors = [], MAX_ANCHORS = 24;               // { a: XRAnchor, x, y, z, y
 let anchorWait = 0, anchorMaking = false, snapT = 0, aligned = true, anchorOff = false;
 const yawOf = o => yawOfQ(o);
 function lockWorld(frame, ref, dt) {
+  if (look.by === 'looking') return;                  // the saved walls are holding the house in place
   let best = null, bd = 1e9; const est = [];
   for (const k of anchors) {
     let p = null; try { p = frame.getPose(k.a.anchorSpace, ref); } catch (e) { }
@@ -817,6 +954,7 @@ function lockWorld(frame, ref, dt) {
     // compare by where each anchor would put the spot you're standing on
     k.d = Math.hypot(o.x - me.w.x, o.z - me.w.z); est.push(k); if (k.d < bd) { bd = k.d; best = k; }
   }
+  if (best && phase === 'find' && canLook()) { if (time - look.hintAt > .6) { look.hintAt = time; job.send({ t: 'hint', x: best.w.x, z: best.w.z, yaw: best.w.yaw }); } return; }
   if (best) {
     const at = w => { const dx = me.w.x - w.x, dz = me.w.z - w.z, c = Math.cos(-w.yaw), s = Math.sin(-w.yaw); return [dx * c + dz * s, -dx * s + dz * c]; };   // you, in that house
     const [bx, bz] = at(best.w); let W = 0, x = 0, y = 0, z = 0, sn = 0, cs = 0;
@@ -837,22 +975,50 @@ function lockWorld(frame, ref, dt) {
 }
 let anchorFails = 0;
 
-/* ---- keeping a scan for next time ---- */
-const KEEP = 'threshold2_house';
-async function saveHouse() {
-  const old = store.get(KEEP, null), ses = xr.session; if (!ses) return false;
-  if (old && ses.deletePersistentAnchor) for (const a of old.anchors) await ses.deletePersistentAnchor(a.h).catch(() => { });
-  store.del(KEEP); const picked = []; const pool = anchors.filter(k => k.a.requestPersistentHandle);
-  while (picked.length < 8 && pool.length) { pool.sort((a, b) => { const f = k => picked.length ? Math.min(...picked.map(p => Math.hypot(p.x - k.x, p.z - k.z))) : -Math.hypot(k.x - me.p.x, k.z - me.p.z); return f(b) - f(a); }); picked.push(pool.shift()); }
-  const soon = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), 5000))]);
-  const kept = []; for (const k of picked) { try { const h = await soon(k.a.requestPersistentHandle()); if (h) kept.push({ h, x: k.x, y: k.y, z: k.z, yaw: k.yaw }); } catch (e) { break; } }
-  if (!kept.length) return false;
-  const packed = await new Promise(r => { job.on.packed = r; job.send({ t: 'pack' }); setTimeout(() => r(null), 3000); });
-  return !!packed && store.set(KEEP, { v: 1, when: Date.now(), rooms: map.rooms.length, area: Math.round(map.area), anchors: kept, map: packed });
+/* ---- keeping the house for next time ----
+   What's kept is the map itself. The headset's own saved anchors can't be relied on: a Quest refuses to make them in a
+   space without a boundary, and a whole website only gets eight. So next time you look around for a moment and the walls
+   you see are matched to the saved ones. Anchors are only asked for if there is no depth sensor to look with. */
+const keyOf = () => mode === 'try' ? 'threshold2_flat' : 'threshold2_house';
+const keep = { busy: false, note: '', from: 'new', edited: false, next: '' };              // from: 'new' a fresh scan that isn't saved yet, 'kept' it is. edited: you've added to it since
+const packed = fresh => new Promise(r => { const stop = setTimeout(() => { job.on.packed = null; r(null); }, 5000); job.on.packed = m => { clearTimeout(stop); r(m); }; job.send({ t: 'pack', fresh }); });
+// how: 'new' a scan you've finished, 'part' one you left half way through, 'edit' the saved one with a room or a doorway added.
+// Playing never changes what's saved: the scan was made with care, a night running about in the dark is not
+async function saveHouse(how) {
+  const key = keyOf(), ses = xr.session; if (keep.busy) { keep.next = how; return; } keep.busy = true;
+  try {
+    const m = await packed(how !== 'edit'), old = store.get(key, null); if (!m || !m.s || !m.rooms) throw new Error(m ? 'there was nothing in it' : 'the map never arrived');
+    if (old && old.map && ((how === 'part' && (m.rooms < old.rooms || m.area < old.area * .8)) || (how === 'edit' && (m.same < .75 || m.area < old.area * .8)))) { keep.note = 'left as it was, because this one had less in it'; return; }      // never swap a good scan for a worse one
+    const rec = { v: 2, when: Date.now(), rooms: m.rooms, area: Math.round(m.area), anchors: [], map: m.s, pic: planPicture() };
+    if (!store.set(key, rec)) { delete rec.pic; if (!store.set(key, rec)) throw new Error('the browser has no space left for it'); } keep.from = 'kept'; keep.edited = false; keep.note = `kept (${Math.round(JSON.stringify(rec).length / 1024)} KB)`; if (phase === 'night') say('Your house is saved for next time.', 2.6, 'good');
+    if (ses && old) for (const a of old.anchors || []) if (ses.deletePersistentAnchor) await ses.deletePersistentAnchor(a.h).catch(() => { });
+    if (ses && !depth.live) for (const k of anchors.filter(k => k.a.requestPersistentHandle).slice(0, 4)) { const h = await Promise.race([k.a.requestPersistentHandle(), new Promise(r => setTimeout(r, 5000))]); if (!h) break; rec.anchors.push({ h, x: k.x, y: k.y, z: k.z, yaw: k.yaw }); store.set(key, rec); }
+  } catch (e) { if (!/^kept/.test(keep.note)) { keep.note = 'not kept: ' + (e.message || e); if (phase === 'night') say('Your house couldn’t be saved: ' + (e.message || e) + '.', 5, 'hint'); } } finally { keep.busy = false; if (keep.next) { const n = keep.next; keep.next = ''; saveHouse(n); } if (mode === 'menu') refreshMenu(); }
 }
-// saved spots can only be found from the room they're in, so keep trying while you walk about
-const seek = { list: [], wait: 0, on: false };
-function restoreHouse() { const s = store.get(KEEP, null); if (!s) return; loadMap(s.map); aligned = false; anchors.length = 0; seek.list = s.anchors.slice(); seek.wait = 0; seek.on = false; }
+// called when the night starts, and when you stop or take the headset off
+function keepUp() { if (mode !== 'xr' && mode !== 'try') return; if (keep.from === 'new') { if (phase === 'night') saveHouse('new'); else if (phase === 'scan' && map.rooms.length) saveHouse('part'); } else if (keep.edited && (phase === 'night' || phase === 'scan')) saveHouse('edit'); }
+
+/* ---- where am I in it? ---- */
+const seek = { list: [], wait: 0, on: false }, look = { best: 0, secs: 0, fit: 0, level: 0, by: '', told: 0, hintAt: 0, to: null };
+function restoreHouse() {
+  const s = store.get(keyOf(), null); if (!s || !s.map) return false; loadMap(s.map); aligned = false; anchors.length = 0; seek.list = (s.anchors || []).slice(); seek.wait = 0; seek.on = false; keep.from = 'kept'; keep.edited = false; keep.note = 'the one from before';
+  root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.updateMatrixWorld(true); Object.assign(look, { best: 0, secs: 0, fit: 0, level: 0, by: '', told: 0, hintAt: 0, to: null }); job.send({ t: 'look', on: true }); return true;
+}
+const canLook = () => mode === 'try' || (depth.wanted && (depth.live || xr.frames < 500));
+// the worker has compared what you can see with the saved house
+function lineUp(p) { root.position.set(p.x, 0, p.z); root.rotation.set(0, p.yaw, 0); root.updateMatrixWorld(true); look.to = { x: p.x, z: p.z, yaw: p.yaw }; aligned = true; me.p.copy(me.w); root.worldToLocal(me.p); }
+function onPlaced(m) {
+  if (m.q) look.best = Math.max(look.best, m.q); if (m.t === 'looking') { look.last = m; return; }
+  if (m.t === 'settled') { if (look.by === 'looking') { look.to = { x: m.x, z: m.z, yaw: m.yaw }; look.fit = m.s; } return; }
+  if (m.t === 'unplaced') { if (phase === 'check' && look.by === 'looking') { goFind(); say('No, that wasn’t it. Keep looking around.', 5, 'hint'); } return; }
+  if (m.again) { if (look.by === 'looking') { xr.jumps++; lineUp(m); } return; }      // the headset lost its place and the walls have put it right
+  if (phase === 'find') { lineUp(m); look.level = m.level; for (const k of anchors) try { k.a.delete(); } catch (e) { } anchors.length = 0; seek.list = []; foundHouse('looking'); }
+  else if (phase === 'check' && look.by === 'looking') { if (m.moved) lineUp(m); if (m.level > look.level) { look.level = m.level; snd.done(); hush(); askFound(); } }
+}
+function goFind() { phase = 'find'; phaseT = 0; look.by = ''; look.level = 0; look.to = null; aligned = false; clearDots(); root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.updateMatrixWorld(true); hush(); }
+// ease the house into its exact place; too slowly to notice once the night has started
+function settleIn(dt) { const t = look.to; if (!t || look.by !== 'looking') return; const k = 1 - Math.exp(-dt / (phase === 'check' ? .35 : 2.5)); root.position.x += (t.x - root.position.x) * k; root.position.z += (t.z - root.position.z) * k; root.rotation.y += wrap(t.yaw - root.rotation.y) * k; root.updateMatrixWorld(true); }
+// saved anchors can only be found from the room they're in, so keep trying while you walk about
 function seekAnchors(dt) {
   seek.wait -= dt; if (!seek.list.length || seek.on || seek.wait > 0 || !xr.session.restorePersistentAnchor) return;
   if (aligned) seek.list.sort((a, b) => Math.hypot(a.x - me.p.x, a.z - me.p.z) - Math.hypot(b.x - me.p.x, b.z - me.p.z));
@@ -1031,12 +1197,29 @@ function drawPlan() {
   plan.p.done(); plan.s = .36 * (w - 40) / w / (side * CELL); plan.cx = ((x0 + x1 + 1) / 2 - GH2) * CELL; plan.cz = ((z0 + z1 + 1) / 2 - GH2) * CELL;
 }
 const GH2 = GN / 2;
+// a small picture of the house for the start page, turned so its walls run straight up and across
+function planPicture() {
+  try {
+    const at = (x, z) => x < 1 || z < 1 || x > GN - 2 || z > GN - 2 ? -1 : map.room[z * GN + x], cells = [], edge = []; for (let z = map.z0; z <= map.z1; z++) for (let x = map.x0; x <= map.x1; x++) if (at(x, z) >= 0) { cells.push([x, z]); if (at(x + 1, z) < 0 || at(x - 1, z) < 0 || at(x, z + 1) < 0 || at(x, z - 1) < 0) edge.push([x, z]); } if (!cells.length) return '';
+    let c = 1, s = 0, top = -1; const R = 600, U = new Int32Array(R * 2), V = new Int32Array(R * 2);
+    for (let d = -45; d < 45; d++) { const co = Math.cos(d / 57.2958), si = Math.sin(d / 57.2958); U.fill(0); V.fill(0); for (const [x, z] of edge) { U[Math.round(x * co + z * si) + R]++; V[Math.round(z * co - x * si) + R]++; } let v = 0; for (let k = 0; k < R * 2; k++) v += U[k] * U[k] + V[k] * V[k]; v *= 1 - Math.abs(d) * 1e-4; if (v > top) { top = v; c = co; s = si; } }
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (const [x, z] of edge) { const u = x * c + z * s, v = z * c - x * s; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); } u0 -= 2; v0 -= 2; u1 += 2; v1 += 2;
+    const k = 230 / Math.max(u1 - u0, v1 - v0), w = Math.round((u1 - u0) * k), h = Math.round((v1 - v0) * k), cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'), im = g.createImageData(w, h), col = {}; for (const r of map.rooms) col[r.id] = [1, 3, 5].map(n => parseInt(r.color.slice(n, n + 2), 16));
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      let R = 0, G = 0, B = 0, n = 0; for (const [a, b] of [[.25, .25], [.75, .25], [.25, .75], [.75, .75]]) {
+        const u = u0 + (i + a) / k, v = v0 + (j + b) / k, x = u * c - v * s, z = u * s + v * c, r = at(Math.round(x), Math.round(z)); let q = null;
+        if (r >= 0 && col[r]) q = col[r].map(m => m * (map.lo[Math.round(z) * GN + Math.round(x)] > SOLID ? .62 : 1)); else for (const [e, f] of [[1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) if (at(Math.round(x + e), Math.round(z + f)) >= 0) q = [250, 244, 232]; if (q) { R += q[0]; G += q[1]; B += q[2]; n++; } }
+      if (n) { const o = (j * w + i) * 4; im.data[o] = R / n; im.data[o + 1] = G / n; im.data[o + 2] = B / n; im.data[o + 3] = n * 63.75; }
+    }
+    g.putImageData(im, 0, 0); return cv.toDataURL('image/png');
+  } catch (e) { return ''; }
+}
 function drawInfo() {
   const { g, w, h } = plan.info; g.clearRect(0, 0, w, h); g.fillStyle = 'rgba(8,9,11,.72)'; g.beginPath(); g.roundRect(2, 2, w - 4, h - 4, 26); g.fill(); g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   const n = map.rooms.length; g.font = `800 44px ${SANS}`; g.fillStyle = '#fff'; g.fillText(n ? `${n} room${n > 1 ? 's' : ''}, ${Math.round(map.area)} m²` : 'Scanning…', 28, 62);
   g.font = `600 27px ${SANS}`; const bits = mode === 'xr' ? [[xr.boundless ? 'Boundary off' : 'Boundary still on', xr.boundless], [depth.live ? 'Depth sensor on' : depth.wanted && xr.frames < 400 ? 'Depth sensor starting' : 'No depth sensor', depth.live], [xr.lost > .3 ? 'Tracking lost' : 'Tracking good', xr.lost <= .3]] : [['Pretend flat', true]]; if (phase === 'night') bits.splice(0, bits.length, [`Torch ${Math.round(torch.bat * 100)}%`, torch.bat > .22], [`Batteries used: ${bats.taken}`, true], [`Boxes shut: ${box.shuts}`, true], [`She got you: ${ghost.caught}`, !ghost.caught]);
   bits.forEach(([t, ok], i) => { const x = 28 + (i % 2) * 300, y = 108 + (i >> 1) * 38; g.fillStyle = ok ? '#8fd6a0' : '#ff9a8a'; g.beginPath(); g.arc(x + 8, y - 9, 8, 0, 7); g.fill(); g.fillStyle = '#e4ddd0'; g.fillText(t, x + 26, y); });
-  g.fillStyle = '#f3c98a'; g.fillText(phase === 'scan' ? (mode === 'xr' ? 'A: start the night   B: add a doorway' : 'E: start the night   B: add a doorway') : phase === 'night' ? 'Red dot: where she is now' : '', 28, h - 20); plan.info.done();
+  g.fillStyle = '#f3c98a'; g.fillText(phase === 'scan' ? (mode === 'xr' ? 'A: start the night   B: add a doorway' : 'E: start the night   B: add a doorway') : phase === 'check' ? (mode === 'xr' ? 'A: start the night   B: scan again' : 'E: start the night   B: scan again') : phase === 'night' ? 'Red dot: where she is now' : '', 28, h - 20); plan.info.done();
 }
 function updatePlan() {
   const show = plan.want && (phase === 'scan' || phase === 'night' || phase === 'check'); if (show && time - plan.at > (mode === 'try' ? .2 : .5)) { plan.at = time; if (planDirty || mode === 'try' || me.room !== plan.room) { planDirty = false; plan.room = me.room; drawPlan(); } drawInfo(); }
@@ -1436,7 +1619,7 @@ function tryDepth(grab) {
   const seen = scene.children.map(o => o.visible); scene.children.forEach(o => { o.visible = o === fake || o === camera; }); const back = renderer.getRenderTarget(), h = tryHand.visible; tryHand.visible = false; renderer.setRenderTarget(fakeRT); renderer.clear(); renderer.render(scene, camera); renderer.setRenderTarget(back); scene.children.forEach((o, i) => { o.visible = seen[i]; }); tryHand.visible = h;
   depth.take({ texture: renderer.properties.get(fakeRT.depthTexture).__webglTexture, textureType: 'texture', width: 256, height: 256, depthNear: camera.near, depthFar: camera.far, rawValueToMeters: 1 }, 1, grab);
 }
-function startTry() { initAudio(); if (document.activeElement) document.activeElement.blur(); mode = 'try'; $('menu').style.display = 'none'; $('hud').style.display = 'block'; $('dot').style.display = 'block'; buildFlat(); fake.visible = true; camera.position.set(.5, 1.62, .5); tr.yaw = Math.PI; tr.pitch = -.12; tr.keys = {}; tr.taps.clear(); if (plan.p.c.parentNode !== $('planBox')) { $('planBox').append(plan.p.c, plan.info.c); } Object.assign(xr, { boundless: true, lost: 0, frames: 0 }); depth.reset(null); startScan(); lock(); }
+function startTry() { initAudio(); if (document.activeElement) document.activeElement.blur(); mode = 'try'; $('menu').style.display = 'none'; $('hud').style.display = 'block'; $('dot').style.display = 'block'; buildFlat(); fake.visible = true; camera.position.set(.5, 1.62, .5); tr.yaw = Math.PI; tr.pitch = -.12; tr.keys = {}; tr.taps.clear(); if (plan.p.c.parentNode !== $('planBox')) { $('planBox').append(plan.p.c, plan.info.c); } Object.assign(xr, { boundless: true, lost: 0, frames: 0 }); depth.reset(null); if (store.get(keyOf(), null)) { const [x, z, y] = pick([[.5, .5, Math.PI], [-1.6, 3, 3.4], [2.1, 3.4, -1.2], [-1.4, 1.4, 1.2]]); camera.position.set(x, 1.62, z); tr.yaw = y; xr.next = 'find'; phase = 'wait'; } else startScan(); lock(); }
 function lock() { try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => { tr.free = true; }); } catch (e) { tr.free = true; } }
 document.addEventListener('pointerlockerror', () => { tr.free = true; }); $('pause').addEventListener('click', lock);
 renderer.domElement.addEventListener('mousedown', () => { if (mode !== 'try') return; if (!document.pointerLockElement && !tr.free) lock(); else tr.taps.add('KeyF'); });
@@ -1448,30 +1631,36 @@ function tryInput(dt) {
   if (f || r) { const s = dt * (k.ShiftLeft ? 2.6 : 1.25) / Math.hypot(f, r), dx = (-Math.sin(tr.yaw) * f + Math.cos(tr.yaw) * r) * s, dz = (-Math.cos(tr.yaw) * f - Math.sin(tr.yaw) * r) * s; if (!blocked(p.x + dx, p.z)) p.x += dx; if (!blocked(p.x, p.z + dz)) p.z += dz; }
   p.y = 1.62; camera.updateMatrixWorld(true); camera.getWorldPosition(me.w); camera.getWorldDirection(me.f); $('pause').style.display = !document.pointerLockElement && !tr.free ? 'flex' : 'none';
 }
-function endTry() { if (document.pointerLockElement) document.exitPointerLock(); teardown(); fake.visible = false; mode = 'menu'; $('menu').style.display = 'flex'; for (const i of ['hud', 'dot', 'pause']) $(i).style.display = 'none'; refreshMenu(); }
+function endTry() { keepUp(); if (document.pointerLockElement) document.exitPointerLock(); teardown(); fake.visible = false; mode = 'menu'; $('menu').style.display = 'flex'; for (const i of ['hud', 'dot', 'pause']) $(i).style.display = 'none'; refreshMenu(); }
 
 /* ================= the game ================= */
-let toldWalk = true, walkPts = [], walkAt = 0, grabAt = 0, sure = 0, roomsTold = 0, noDepthTold = false, savedNow = '';
+let toldWalk = true, walkPts = [], walkAt = 0, grabAt = 0, sure = 0, roomsTold = 0, noDepthTold = false; const KEY = () => mode === 'xr' ? ['A', 'B'] : ['E', 'B'];
 const lastWalk = new V3(1e9, 0, 0);
 function startScan(more) {
   phase = 'scan'; phaseT = 0; sure = 0; $('hud').classList.remove('night'); dots.visible = true; plan.want = true; $('planBox').style.display = ''; planDirty = true; ghostReset(); itemsReset(); stopBed();
-  if (!more) { resetMap(); clearDots(); for (const k of anchors) try { k.a.delete(); } catch (e) { } anchors.length = 0; seek.list = []; anchorFails = 0; anchorOff = false; aligned = true; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.updateMatrixWorld(true); roomsTold = 0; noDepthTold = false; me.walked = 0; lastWalk.x = 1e9; savedNow = ''; }
-  if (more) say('Add any rooms you missed, then press A.', 6); else toldWalk = false;
+  if (!more) { resetMap(); clearDots(); for (const k of anchors) try { k.a.delete(); } catch (e) { } anchors.length = 0; seek.list = []; anchorFails = 0; anchorOff = false; aligned = true; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); root.updateMatrixWorld(true); roomsTold = 0; noDepthTold = false; me.walked = 0; lastWalk.x = 1e9; keep.from = 'new'; keep.edited = false; keep.note = ''; look.by = ''; look.to = null; look.best = 0; }
+  if (more) { keep.edited = true; say('Add any rooms you missed, then press A.', 6); } else toldWalk = false;
 }
 function startNight() {
   phase = 'night'; phaseT = 0; torch.on = true; $('hud').classList.add('night'); plan.want = false; $('planBox').style.display = 'none'; ghostReset(); itemsReset(); askSpots(); startBed(); hush(); snd.clock();
   say('Night falls. You’re not alone in the house.', 4); say(`Your torch runs down. Every room has a battery: look for the green lights. ${mode === 'xr' ? 'TRIGGER' : 'F'}: torch on or off`, 6.5, 'hint');
-  if (mode === 'xr' && savedNow !== 'kept') saveHouse().then(ok => { savedNow = ok ? 'kept' : 'not kept'; }, () => { savedNow = 'not kept'; });
+  keepUp();
 }
+// the saved house has been lined up with the real one
+function foundHouse(by) {
+  look.by = by; look.secs = phaseT; phase = 'check'; phaseT = 0; clearDots(); wallDots(); dots.visible = true; plan.want = true; $('planBox').style.display = ''; planDirty = true; me.p.copy(me.w); root.worldToLocal(me.p); snd.done(); buzz(H.L, .5, 90); buzz(H.R, .5, 90); hush(); askFound();
+}
+const askFound = () => say(look.by === 'looking' && look.level < 2 ? `I think I know this. Do the dots sit on your walls? ${KEY()[0]}: yes, start the night.  ${KEY()[1]}: no, keep looking.` : `Found your house, ${map.rooms.length} room${map.rooms.length > 1 ? 's' : ''}. ${KEY()[0]}: start the night.  ${KEY()[1]}: scan it again.`, 40, 'hint');
 function onMap() {                                     // the worker has sent a new floor plan
   if (phase !== 'scan') return; const n = map.rooms.length; if (n > roomsTold && phaseT > 5) { if (n > 1) { say(`${n} rooms`, 1.8, 'good'); snd.done(); buzz(H.L, .4, 80); } roomsTold = n; }
 }
-depth.onFlip = () => { if (phase === 'scan') { resetMap(); clearDots(); planDirty = true; } };       // anything mapped so far was upside down
+depth.onFlip = () => { if (phase === 'scan') { resetMap(); clearDots(); planDirty = true; } else if (phase === 'find') { clearDots(); job.send({ t: 'look', on: true }); } };       // anything mapped so far was upside down
 function wallDots() { clearDots(); const out = []; for (let z = map.z0; z <= map.z1; z++) for (let x = map.x0; x <= map.x1; x++) { const i = z * GN + x; if (map.hi[i] > SOLID && (map.room[i + 1] >= 0 || map.room[i - 1] >= 0 || map.room[i + GN] >= 0 || map.room[i - GN] >= 0)) for (const y of [.35, .8, 1.25, 1.7]) out.push(gc(x), y, gc(z)); } addDots(new Float32Array(out)); }
 function live(dt, frame, pose) {
+  settleIn(dt);
   me.p.copy(me.w); root.worldToLocal(me.p); _q.copy(root.quaternion).invert(); _a.copy(me.f).applyQuaternion(_q); me.turn = damp(me.turn, Math.acos(clamp(_a.dot(me.lf), -1, 1)) / Math.max(dt, .004), 14, dt); me.lf.copy(_a);
-  if (phase === 'wait') { if (xr.next === 'find') { restoreHouse(); phase = 'find'; phaseT = 0; say('Look around the room. Finding your saved house…', 6); } else startScan(); }
-  const placed = phase === 'scan' || phase === 'night';
+  if (phase === 'wait') { if (xr.next === 'find' && restoreHouse()) { phase = 'find'; phaseT = 0; clearDots(); dots.visible = true; $('hud').classList.remove('night'); hush(); say('Look slowly around the room, so I can tell where you are in your house.', 9, 'hint'); } else startScan(); }
+  const placed = phase === 'scan' || phase === 'night', looking = phase === 'find' || phase === 'check'; if (phase === 'check') me.room = roomAt(me.p.x, me.p.z);
   if (phase === 'scan' && !toldWalk) { if (mode === 'try' || xr.floorFixed) { toldWalk = true; hush(); say('Now walk through every room and look around. Everything you look at gets mapped.', 7); } else if (phaseT > .4 && phaseT < 1) say('Look down at the floor for a second.', 30, 'hint'); }
   depth.known = mode === 'try' || !!xr.floor || xr.floorFixed;
   /* where you walk */
@@ -1481,14 +1670,15 @@ function live(dt, frame, pose) {
     me.room = roomAt(me.p.x, me.p.z);
   }
   /* what the depth sensor sees */
-  let grab = null; const every = phase === 'scan' ? .11 : .15;
+  let grab = null; const every = phase === 'night' ? .15 : .11;
   if (time - grabAt > every && !job.busy && me.turn < 2.1 && phase !== 'wait') {
-    grabAt = time; grab = { skip: [H.L, H.R].filter(h => h && h.grip).map(h => { h.grip.getWorldPosition(_a); root.worldToLocal(_a); return [_a.x, _a.y, _a.z]; }) }; _m2.copy(root.matrixWorld).invert();
-    if (pose) { const v = pose.views[0]; grab.P = new Float32Array(v.projectionMatrix); grab.V = new THREE.Matrix4().fromArray(v.transform.inverse.matrix); grab.C = new Float32Array(_m.fromArray(v.transform.matrix).premultiply(_m2).elements); }
-    else { grab.P = new Float32Array(camera.projectionMatrix.elements); grab.V = camera.matrixWorldInverse.clone(); grab.C = new Float32Array(_m.copy(camera.matrixWorld).premultiply(_m2).elements); }
+    grabAt = time; grab = { look: looking, skip: [H.L, H.R].filter(h => h && h.grip).map(h => { h.grip.getWorldPosition(_a); if (!looking) root.worldToLocal(_a); return [_a.x, _a.y, _a.z]; }) }; if (looking) _m2.identity(); else _m2.copy(root.matrixWorld).invert();      // while finding the house, everything is measured from where the headset started
+    const both = look.by === 'looking' && placed; if (both) grab.skipH = [H.L, H.R].filter(h => h && h.grip).map(h => { h.grip.getWorldPosition(_a); return [_a.x, _a.y, _a.z]; });
+    if (pose) { const v = pose.views[0]; if (both) grab.H = new Float32Array(v.transform.matrix); grab.P = new Float32Array(v.projectionMatrix); grab.V = new THREE.Matrix4().fromArray(v.transform.inverse.matrix); grab.C = new Float32Array(_m.fromArray(v.transform.matrix).premultiply(_m2).elements); }
+    else { if (both) grab.H = new Float32Array(camera.matrixWorld.elements); grab.P = new Float32Array(camera.projectionMatrix.elements); grab.V = camera.matrixWorldInverse.clone(); grab.C = new Float32Array(_m.copy(camera.matrixWorld).premultiply(_m2).elements); }
   }
   if (mode === 'xr') depth.frame(frame, pose, grab); else tryDepth(grab);
-  const f = depth.poll(); if (f) { ghostSeenBy(f); if (placed && !job.busy && depth.sure) { const calib = mode === 'xr' && !xr.floorFixed; job.busy = true; job.send({ t: 'frame', calib, span: xr.floor ? .32 : 1, f: { w: DN, h: DN, d: f.d, P: f.P, C: f.C, skip: f.skip } }, [f.d.buffer]); } }
+  const f = depth.poll(); if (f && !!f.look === looking) { if (!looking) ghostSeenBy(f); if ((placed || looking) && !job.busy && depth.sure) { const calib = mode === 'xr' && !xr.floorFixed; job.busy = true; job.send({ t: 'frame', now: time * 1000, calib, look: looking, add: phase === 'scan', span: xr.floor ? .32 : 1, f: { w: DN, h: DN, d: f.d, P: f.P, C: f.C, H: f.H, skip: f.skip, skipH: f.skipH } }, [f.d.buffer]); } }
   /* buttons */
   const A = mode === 'xr' ? hit(H.R, 'a') || hit(H.L, 'a') : tap('KeyE'), B = mode === 'xr' ? hit(H.R, 'b') : tap('KeyB'), Y = mode === 'xr' ? hit(H.L, 'b') : tap('KeyY'), T = mode === 'xr' ? hit(H.R, 'trigger') || hit(H.L, 'trigger') : tap('KeyF');
   if (Y) { plan.want = !plan.want; $('planBox').style.display = plan.want ? '' : 'none'; snd.click(); }
@@ -1498,24 +1688,32 @@ function live(dt, frame, pose) {
     if (mode === 'xr' && !noDepthTold && phaseT > 7 && !depth.live) { noDepthTold = true; say('No depth sensor here, so the map comes from where you walk. Press B in each doorway.', 6, 'hint'); }
     if (mode === 'xr' && !xr.boundless && !xr.warned) { xr.warned = true; say('This headset wouldn’t switch the boundary off.', 5, 'warn'); }
   } else if (phase === 'find') {
-    if (aligned && anchors.some(k => k.w) && map.rooms.length) { phase = 'check'; phaseT = 0; wallDots(); dots.visible = true; hush(); say('Do the dots sit on your walls? A: yes, start the night.  B: no, scan again.', 30, 'hint'); }
-    else if (phaseT > 22) { phaseT = 0; say('I can’t find your saved house from here. Walk to another room, or press B to scan again.', 6, 'hint'); } if (B) startScan();
-  } else if (phase === 'check') { if (A) { snd.click(); hush(); startNight(); savedNow = 'kept'; } if (B) { hush(); startScan(); } }
+    if (aligned && anchors.some(k => k.w) && map.rooms.length) foundHouse('anchors');
+    else if (mode === 'xr' && !canLook() && !seek.list.length && !anchors.length && look.told < 1) { look.told = 3; say('The headset isn’t sharing its depth sensor, so I can’t see where you are. Press B to scan again.', 12, 'hint'); }
+    else if (phaseT > 13 && look.told < 1) { look.told = 1; say('Still looking. Turn all the way round, or stand in a doorway so I can see more of the house.', 8, 'hint'); }
+    else if (phaseT > 28 && look.told < 2) { look.told = 2; phaseT = 28; say('I don’t recognise this place yet. Walk into another room, or press B to scan it.', 10, 'hint'); } else if (phaseT > 52) { phaseT = 28; look.told = 1; }
+    if (B) { hush(); startScan(); }
+  } else if (phase === 'check') { if (phaseT > 42) { phaseT = 0; askFound(); } if (A) { snd.click(); hush(); job.send({ t: 'yes' }); startNight(); } else if (B && look.by === 'looking' && look.level < 2) { snd.click(); job.send({ t: 'no' }); goFind(); say('I’ll keep looking. Or press B to scan it again.', 6, 'hint'); } else if (B) { hush(); startScan(); } }
   else if (phase === 'night') { if (T) { torch.on = !torch.on; snd.click(); buzz(H.R, .3, 25); if (torch.on && !torch.bat) { torch.on = false; torch.dip = .1; say('Torch dead. Find a green light.', 2.5, 'hint'); } } if (A) { snd.click(); startScan(true); } dots.visible = false; }
 }
 function report() {
-  const yes = v => v ? 'yes' : 'no', L = [`THRESHOLD ${VERSION}, ${new Date().toLocaleString('en-GB')}`, `Boundary switched off: ${yes(xr.boundless)} (way ${xr.way || 1})`, `Furthest from where you started: ${xr.far.toFixed(1)} m${xr.breaks.length ? `, interrupted ${xr.breaks.length} time${xr.breaks.length > 1 ? 's' : ''} at ${xr.breaks.slice(0, 6).map(d => d.toFixed(1)).join(', ')} m` : ', never interrupted'}`, `Depth sensor: ${depth.frames ? `${depth.usage || '?'} ${depth.format || '?'} ${depth.size}, ${depth.frames} frames, middle distance ${depth.median.toFixed(2)} m${depth.flip ? ', flipped' : ''}${depth.linear ? ', reading ' + depth.linear : ''}${depth.lens ? ', ' + depth.lens : ''}` : 'no' + (depth.note ? ' (' + depth.note + ')' : depth.wanted ? ' (asked for, nothing arrived)' : ' (not given)')}`, `Rooms: ${map.rooms.length}${map.rooms.length ? ' (' + map.rooms.map(r => r.area.toFixed(1)).join(', ') + ' m²)' : ''}, doorways ${map.doors.length}`, `Walked ${me.walked.toFixed(0)} m in ${(time - (xr.t0 || 0)).toFixed(0)} s`, `Tracking lost ${xr.lostTimes} times (${xr.lostTotal.toFixed(1)} s), jumps corrected ${xr.jumps}, anchors ${anchors.length}${anchorOff ? ' (refused)' : ''}`, `Floor moved ${((xr.floorMoved || 0) * 100).toFixed(0)} cm, map on ${job.kind}, ${job.ms.toFixed(1)} + ${job.buildMs.toFixed(0)} ms`, `Night: she came ${ghost.visits} times, boxes shut ${box.shuts}, caught you ${ghost.caught}, batteries ${bats.taken}, torch at ${Math.round(torch.bat * 100)}%`, `Places for things: ${spots.filter(s => s.top).length} on furniture, ${spots.filter(s => !s.top).length} on the floor. Sounds: ${clips.have} of ${clips.want}${clips.err ? ' (' + clips.err + ')' : ''}`, `Given: ${(xr.feats || []).join(', ') || '?'}`]; if (savedNow) L.push(`Scan ${savedNow} for next time`); if (xr.err) L.push(xr.err); if (errors.length) L.push('Errors: ' + errors.join(' | ').slice(0, 600)); return L.join('\n');
+  const yes = v => v ? 'yes' : 'no', L = [`THRESHOLD ${VERSION}, ${new Date().toLocaleString('en-GB')}`, `Boundary switched off: ${yes(xr.boundless)} (way ${xr.way || 1})`, `Furthest from where you started: ${xr.far.toFixed(1)} m${xr.breaks.length ? `, interrupted ${xr.breaks.length} time${xr.breaks.length > 1 ? 's' : ''} at ${xr.breaks.slice(0, 6).map(d => d.toFixed(1)).join(', ')} m` : ', never interrupted'}`, `Depth sensor: ${depth.frames ? `${depth.usage || '?'} ${depth.format || '?'} ${depth.size}, ${depth.frames} frames, middle distance ${depth.median.toFixed(2)} m${depth.flip ? ', flipped' : ''}${depth.linear ? ', reading ' + depth.linear : ''}${depth.lens ? ', ' + depth.lens : ''}` : 'no' + (depth.note ? ' (' + depth.note + ')' : depth.wanted ? ' (asked for, nothing arrived)' : ' (not given)')}`, `Rooms: ${map.rooms.length}${map.rooms.length ? ' (' + map.rooms.map(r => r.area.toFixed(1)).join(', ') + ' m²)' : ''}, doorways ${map.doors.length}`, `Walked ${me.walked.toFixed(0)} m in ${(time - (xr.t0 || 0)).toFixed(0)} s`, `Tracking lost ${xr.lostTimes} times (${xr.lostTotal.toFixed(1)} s), jumps corrected ${xr.jumps}, anchors ${anchors.length}${anchorOff ? ' (refused)' : ''}`, `Floor moved ${((xr.floorMoved || 0) * 100).toFixed(0)} cm, map on ${job.kind}, ${job.ms.toFixed(1)} + ${job.buildMs.toFixed(0)} ms`, `Night: she came ${ghost.visits} times, boxes shut ${box.shuts}, caught you ${ghost.caught}, batteries ${bats.taken}, torch at ${Math.round(torch.bat * 100)}%`, `Places for things: ${spots.filter(s => s.top).length} on furniture, ${spots.filter(s => !s.top).length} on the floor. Sounds: ${clips.have} of ${clips.want}${clips.err ? ' (' + clips.err + ')' : ''}`, `Given: ${(xr.feats || []).join(', ') || '?'}`]; if (look.by) L.push(`Saved house: found by ${look.by} in ${look.secs.toFixed(1)} s${look.fit ? `, lined up ${(look.fit * 100).toFixed(0)}%` : ''}`); else if (look.best) L.push(`Saved house: not recognised, best match ${(look.best * 100).toFixed(0)}%`); if (keep.note) L.push(`Scan for next time: ${keep.note}`); if (xr.err) L.push(xr.err); if (errors.length) L.push('Errors: ' + errors.join(' | ').slice(0, 600)); return L.join('\n');
 }
 function teardown() {
-  ghostReset(); itemsReset(); stopBed(); phase = 'idle'; dark.v = 0; dark.u.uRed.value = 0; darkMesh.visible = false; dots.visible = false; plan.g.visible = plan.info.m.visible = false; sayP.m.visible = false; says.q.length = 0; says.cur = null; says.set = false; torch.g.visible = false; hemi.intensity = 1; H.L = H.R = null; for (const h of xrPads) h.src = null; depth.live = false; U.uHas.value = 0; anchors.length = 0; seek.list = []; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); xr.lost = 0; xr.warned = false; if (torch.g.parent !== scene) scene.add(torch.g);
+  look.to = null; look.by = ''; ghostReset(); itemsReset(); stopBed(); phase = 'idle'; dark.v = 0; dark.u.uRed.value = 0; darkMesh.visible = false; dots.visible = false; plan.g.visible = plan.info.m.visible = false; sayP.m.visible = false; says.q.length = 0; says.cur = null; says.set = false; torch.g.visible = false; hemi.intensity = 1; H.L = H.R = null; for (const h of xrPads) h.src = null; depth.live = false; U.uHas.value = 0; anchors.length = 0; seek.list = []; root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); xr.lost = 0; xr.warned = false; if (torch.g.parent !== scene) scene.add(torch.g);
 }
 
 /* ================= start page ================= */
 $('ver').textContent = `Version ${VERSION}`;
 for (const [id, key] of [['segDark', 'dark'], ['segWay', 'way']]) { const show = () => { for (const b of $(id).children) { const on = +b.dataset.v === SET[key]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }; show(); $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; SET[key] = +b.dataset.v; store.set('threshold2_settings', SET); show(); }); }
 let canXR = false;
-function refreshMenu() { const s = store.get(KEEP, null); $('bLast').disabled = !(s && canXR); $('sLast').textContent = s ? `${s.rooms} room${s.rooms > 1 ? 's' : ''}, ${s.area} m², scanned ${new Date(s.when).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : 'nothing saved yet'; const r = store.get('threshold2_report', ''); if (r) { $('repTxt').textContent = r; $('report').style.display = 'block'; } }
-if (navigator.xr) navigator.xr.isSessionSupported('immersive-ar').then(ok => { canXR = ok; $('bScan').disabled = !ok; $('sScan').textContent = ok ? 'walk through every room once, then the night starts' : 'open this page in the Meta Quest browser'; refreshMenu(); }, () => { $('sScan').textContent = 'mixed reality is blocked on this page'; }); else $('sScan').textContent = 'open this page in the Meta Quest browser';
+function refreshMenu() {
+  const s = store.get('threshold2_house', null), has = !!(s && s.map), when = has && new Date(s.when), days = has ? Math.round((new Date().setHours(0, 0, 0, 0) - new Date(s.when).setHours(0, 0, 0, 0)) / 864e5) : 0;
+  $('bLast').hidden = !has; $('bLast').disabled = !canXR; $('bScan').classList.toggle('go', !has); $('tScan').textContent = has ? 'Scan my house again' : 'Scan my house';
+  if (has) { $('sLast').textContent = `${s.rooms} room${s.rooms > 1 ? 's' : ''}, ${s.area} m², scanned ${days < 1 ? 'today' : days < 2 ? 'yesterday' : 'on ' + when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. No need to walk round again.`; $('pLast').hidden = !s.pic; if (s.pic) $('pLast').src = s.pic; }
+  if (canXR) $('sScan').textContent = has ? 'if you’ve moved, or the rooms have changed (replaces the saved one)' : 'walk through every room once, then the night starts'; const r = store.get('threshold2_report', ''); if (r) { $('repTxt').textContent = r; $('report').style.display = 'block'; }
+}
+if (navigator.xr) navigator.xr.isSessionSupported('immersive-ar').then(ok => { canXR = ok; $('bScan').disabled = !ok; if (!ok) $('sScan').textContent = 'open this page in the Meta Quest browser'; refreshMenu(); }, () => { $('sScan').textContent = 'mixed reality is blocked on this page'; }); else $('sScan').textContent = 'open this page in the Meta Quest browser';
 $('bScan').addEventListener('click', () => startXR(false)); $('bLast').addEventListener('click', () => startXR(true)); $('bTry').addEventListener('click', startTry);
 $('bCopy').addEventListener('click', () => { const t = $('repTxt').textContent, ok = () => { $('bCopy').textContent = 'Copied'; setTimeout(() => { $('bCopy').textContent = 'Copy this'; }, 1600); }; navigator.clipboard ? navigator.clipboard.writeText(t).then(ok, () => { }) : 0; });
 refreshMenu(); loadHer();
@@ -1536,7 +1734,7 @@ function step(dt, frame) {
   if (draw) try { renderer.render(scene, camera); } catch (e) { reportError(e); }
 }
 renderer.setAnimationLoop((t, frame) => step(Math.min(clock.getDelta(), .05), frame));
-if (DEBUG) window.T = { box, bats, clip, clips, boxStart, boxEnd, addBattery, charge, itemsReset, askSpots, soundVia, get spots() { return spots; }, gi, gc, GN, takeBattery, says, loopAt, play, snd, initAudio, ghostVoice, startBed, stopBed, THREE, scene, camera, renderer, hemi, root, me, map, ghost, xr, depth, torch, dark, U, tr, anchors, job, plan, H, SET, TUNE, route, step, startNight, startScan, ghostSpawn, ghostGo, report, roomAt, routeFrom, routeCost, wallBetween, dots, errors, fake, store, bone, poseHer, pose, GU, me, get phase() { return phase; }, get mode() { return mode; }, get time() { return time; } };
+if (DEBUG) window.T = { look, keep, box, bats, clip, clips, boxStart, boxEnd, addBattery, charge, itemsReset, askSpots, soundVia, get spots() { return spots; }, gi, gc, GN, takeBattery, says, loopAt, play, snd, initAudio, ghostVoice, startBed, stopBed, THREE, scene, camera, renderer, hemi, root, me, map, ghost, xr, depth, torch, dark, U, tr, anchors, job, plan, H, SET, TUNE, route, step, startNight, startScan, ghostSpawn, ghostGo, report, roomAt, routeFrom, routeCost, wallBetween, dots, errors, fake, store, bone, poseHer, pose, GU, me, get phase() { return phase; }, get mode() { return mode; }, get time() { return time; } };
 </script>
 </body>
 </html>
